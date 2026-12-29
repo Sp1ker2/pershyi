@@ -405,7 +405,7 @@ func (r *room) obey(c *client, o order, now time.Time) {
 		}
 	}
 	if err != nil {
-		slog.Debug("refused", "do", o.Do, "why", err)
+		slog.Debug("refused", "player", c.id, "why", err) // not the order itself: anybody can write anything there
 		return
 	}
 	r.send(now)
