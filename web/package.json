@@ -8,8 +8,8 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@fontsource-variable/onest": "^5.2.0",
-    "@fontsource-variable/unbounded": "^5.2.0",
+    "@fontsource-variable/onest": "^6.0.0",
+    "@fontsource-variable/unbounded": "^6.0.0",
     "uqr": "^0.1.2",
     "vue": "^3.5.48"
   },
@@ -17,7 +17,7 @@
     "@types/node": "^26.6.12",
     "@vitejs/plugin-vue": "^6.1.2",
     "happy-dom": "^21.0.4",
-    "typescript": "~6.0.3",
+    "typescript": "~7.1.2",
     "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "vue-tsc": "^3.4.5"
