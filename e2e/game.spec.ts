@@ -39,6 +39,27 @@ test('a phone that was closed comes back to its place', async ({ browser, page }
   await expect(phones[0]!.getByText('Як вас звати?')).toBeHidden()
 })
 
+test('a phone that has played is known: in the next game the QR code is enough', async ({ browser, page }) => {
+  const { phones } = await open(browser, page, ['Мама'])
+  const phone = phones[0]!
+  await page.goto('/')
+  await page.reload()
+  await page.getByRole('button', { name: 'Нова гра на цьому екрані' }).click()
+  await expect(page.getByRole('img', { name: /QR-код/ })).toBeVisible()
+  await phone.goto(`/#/${/(\d{4})$/.exec(page.url())![1]}`)
+  await phone.reload()
+  await expect(phone.getByText('Ви в грі!')).toBeVisible()
+  await expect(page.locator('.crowd li')).toContainText(['Мама'])
+
+  // Somebody else has taken the phone.
+  await phone.getByRole('button', { name: 'Це не я' }).click()
+  await expect(phone.getByRole('alert')).toHaveCount(0)
+  await phone.getByLabel('Як вас звати?').fill('Бабуся')
+  await phone.getByRole('button', { name: 'Граю!' }).click()
+  await expect(page.locator('.crowd li')).toContainText(['Бабуся'])
+  await expect(page.locator('.crowd li')).toHaveCount(1)
+})
+
 test('own questions fall out first, and mistakes in them are named', async ({ browser, page }) => {
   await open(browser, page, ['Оля'])
   await page.getByRole('button', { name: 'Свої питання' }).click()

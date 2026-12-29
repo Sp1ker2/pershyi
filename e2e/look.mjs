@@ -2,7 +2,7 @@
 import { chromium } from '@playwright/test'
 
 const [address, out] = process.argv.slice(2)
-const browser = await chromium.launch({ channel: process.env.CHANNEL })
+const browser = await chromium.launch({ channel: process.env.CHANNEL, args: ['--mute-audio'] })
 const screen = await (await browser.newContext({ viewport: { width: 1440, height: 860 } })).newPage()
 const errors = []
 screen.on('pageerror', (e) => errors.push(e.message))
