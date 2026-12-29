@@ -1,0 +1,16 @@
+/** localStorage may be switched off: then the game simply forgets. */
+export function load(name: string): string {
+  try {
+    return localStorage.getItem(name) ?? ''
+  } catch {
+    return ''
+  }
+}
+export function save(name: string, value: string): void {
+  try {
+    if (value) localStorage.setItem(name, value)
+    else localStorage.removeItem(name)
+  } catch {
+    // private mode
+  }
+}
