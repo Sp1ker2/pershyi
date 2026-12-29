@@ -1,0 +1,14 @@
+[project]
+name = "brain"
+version = "0.1.0"
+description = "Trains the little network that makes up words"
+requires-python = ">=3.13"
+dependencies = ["torch>=2.9", "numpy>=2.3"]
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff>=0.14"]
+
+[tool.ruff]
+line-length = 120
+[tool.ruff.lint]
+select = ["E", "F", "I", "UP", "B", "SIM"]
