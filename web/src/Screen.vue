@@ -5,7 +5,7 @@ import Clock from './Clock.vue'
 import Code from './Code.vue'
 import { load, save } from './keep'
 import { post, useRoom, type Person } from './link'
-import { hush, loud, play, reading, say, toggle, unlock } from './sound'
+import { loud, play, toggle, unlock } from './sound'
 import { flag, many, number } from './words'
 
 const props = defineProps<{ code: string; theme: string }>()
@@ -46,20 +46,12 @@ watch(view, (now, was) => {
   if (now.phase === was.phase) return
   if (now.phase === 'reading' || now.phase === 'choice' || now.phase === 'invent') {
     play('open')
-    say(now.text ?? '')
-  } else if (now.phase === 'final') say(now.text ?? '')
-  else if (now.phase === 'buzz' && was.phase === 'reading') play('go')
-  else if (now.phase === 'answer') {
-    hush()
-    play('press')
-  } else if (now.phase === 'cat') play('cat')
-  else if (now.phase === 'reveal') {
-    hush()
-    play(now.players.some((p) => p.gain > 0) ? 'good' : 'bad')
-    if (!now.good) say(now.answer ?? '')
-  } else if (now.phase === 'votes') play('good')
+  } else if (now.phase === 'buzz' && was.phase === 'reading') play('go')
+  else if (now.phase === 'answer') play('press')
+  else if (now.phase === 'cat') play('cat')
+  else if (now.phase === 'reveal') play(now.players.some((p) => p.gain > 0) ? 'good' : 'bad')
+  else if (now.phase === 'votes') play('good')
   else if (now.phase === 'end') play('end')
-  else hush()
 })
 
 async function upload(body: string | File) {
@@ -186,7 +178,7 @@ const example = '# Наша родина\nУ якому місті познай�
     <dialog ref="menu" aria-label="Пульт" @click.self="menu?.close()">
       <div class="menu">
         <header><h2>Пульт</h2><button class="plain" @click="menu?.close()">Закрити</button></header>
-        <p class="chips"><button class="plain" :aria-pressed="loud" @click="toggle('sound')">Звуки: {{ loud ? 'так' : 'ні' }}</button><button class="plain" :aria-pressed="reading" @click="toggle('reading')">Читати вголос: {{ reading ? 'так' : 'ні' }}</button><button class="plain" @click="$emit('theme')">{{ theme === 'light' ? 'Темна тема' : 'Світла тема' }}</button><button v-if="v.phase === 'board'" class="plain" @click="send('round'), menu?.close()">Закінчити раунд</button></p>
+        <p class="chips"><button class="plain" :aria-pressed="loud" @click="toggle()">Звуки: {{ loud ? 'так' : 'ні' }}</button><button class="plain" @click="$emit('theme')">{{ theme === 'light' ? 'Темна тема' : 'Світла тема' }}</button><button v-if="v.phase === 'board'" class="plain" @click="send('round'), menu?.close()">Закінчити раунд</button></p>
         <template v-if="v.players.length">
           <h3>Гравці</h3>
           <ul class="edit"><li v-for="p in v.players" :key="p.id"><b>{{ p.name }}</b><span>{{ number(p.score) }}</span><button class="plain" :aria-label="`${p.name}: мінус 100`" @click="send('fix', p.id, -100)">−100</button><button class="plain" :aria-label="`${p.name}: плюс 100`" @click="send('fix', p.id, 100)">+100</button><button class="plain" @click="send('kick', p.id)">Прибрати</button></li></ul>

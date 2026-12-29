@@ -2,7 +2,6 @@ import { ref } from 'vue'
 import { load, save } from './keep'
 
 export const loud = ref(load('sound') !== 'off')
-export const reading = ref(load('reading') !== 'off')
 let context: AudioContext | undefined
 
 function tone(from: number, to: number, start: number, long: number, type: OscillatorType = 'triangle', volume = 0.14) {
@@ -40,23 +39,7 @@ export function unlock() {
 export function play(name: keyof typeof effects) {
   if (loud.value && context) effects[name]()
 }
-export function say(text: string) {
-  if (typeof speechSynthesis === 'undefined') return
-  speechSynthesis.cancel()
-  const voice = speechSynthesis.getVoices().find((v) => v.lang.startsWith('uk'))
-  if (!reading.value || !text || !voice) return
-  const words = new SpeechSynthesisUtterance(text)
-  words.voice = voice
-  words.lang = 'uk-UA'
-  words.rate = 1.05
-  speechSynthesis.speak(words)
-}
-export function hush() {
-  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel()
-}
-export function toggle(what: 'sound' | 'reading') {
-  const it = what === 'sound' ? loud : reading
-  it.value = !it.value
-  save(what, it.value ? '' : 'off')
-  if (what === 'reading' && !it.value) hush()
+export function toggle() {
+  loud.value = !loud.value
+  save('sound', loud.value ? '' : 'off')
 }
