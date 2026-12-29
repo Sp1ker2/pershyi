@@ -7,8 +7,9 @@ import { play, unlock } from './sound'
 import { flag, many, number } from './words'
 
 const props = defineProps<{ code: string; token: string }>()
-const emit = defineEmits<{ gone: [] }>()
-const { view, online, until, send } = useRoom(props.code, { token: props.token }, () => emit('gone'))
+const emit = defineEmits<{ gone: [own: boolean] }>()
+let own = false // the player has left, nobody else did it
+const { view, online, until, send } = useRoom(props.code, { token: props.token }, () => emit('gone', own))
 const me = computed(() => view.value?.players.find((p) => p.id === view.value?.me))
 const chooser = computed(() => view.value?.players.find((p) => p.id === view.value?.chooser))
 const turn = computed(() => view.value?.players.find((p) => p.id === view.value?.turn))
@@ -59,7 +60,9 @@ onBeforeUnmount(() => {
   void lock?.release()
 })
 function leave() {
-  if (confirm('Вийти з гри? Ваші бали зникнуть.')) send('leave')
+  if (view.value?.phase !== 'lobby' && !confirm('Вийти з гри? Ваші бали зникнуть.')) return
+  own = true
+  send('leave')
 }
 </script>
 
@@ -80,7 +83,7 @@ function leave() {
         <h1>Ви в грі!</h1>
         <p class="soft">Чекаємо на всіх. Гру почне велика кнопка на ноутбуці.</p>
         <ul class="people"><li v-for="p in view.players" :key="p.id"><Block :face="p.face" />{{ p.name }}</li></ul>
-        <button class="plain" @click="leave">Вийти</button>
+        <button class="plain" @click="leave">Це не я / інший герой</button>
       </template>
 
       <template v-else-if="view.phase === 'board'">

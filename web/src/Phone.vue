@@ -15,7 +15,6 @@ const error = ref('')
 const busy = ref(false)
 
 async function join() {
-  unlock()
   busy.value = true
   error.value = ''
   try {
@@ -29,11 +28,13 @@ async function join() {
   }
   busy.value = false
 }
-function gone() {
+function gone(own: boolean) {
   save(slot, '')
   token.value = ''
-  error.value = 'Вас немає в цій кімнаті. Увійдіть ще раз'
+  error.value = own ? '' : 'Вас немає в цій кімнаті. Увійдіть ще раз'
 }
+// A phone that has played before is known: the QR code is enough.
+if (!token.value && name.value) void join()
 </script>
 
 <template>
@@ -41,7 +42,7 @@ function gone() {
   <main v-else class="join">
     <h1>Кімната {{ code }}</h1>
     <Block class="big" :face="face" mood="glad" :key="face" />
-    <form @submit.prevent="join">
+    <form @submit.prevent="unlock(), join()">
       <label for="name">Як вас звати?</label>
       <input id="name" v-model="name" class="field" maxlength="14" autocomplete="off" placeholder="Ім’я" required />
       <fieldset>
