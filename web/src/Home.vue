@@ -52,11 +52,13 @@ function enter() {
       <div class="row"><input id="code" v-model.trim="code" class="field" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="1234" /><button class="plain">Увійти</button></div>
     </form>
     <p v-if="error" class="error" role="alert">{{ error }}</p>
+    <a class="api" href="/docs/">API для своїх екранів і кнопок</a>
   </main>
 </template>
 
 <style scoped>
 .home { min-height: 100dvh; display: grid; align-content: center; justify-items: center; gap: 20px; padding: 70px 20px 32px; text-align: center; }
+.api { color: inherit; padding: 8px; font-size: 16px; }
 .corner { position: absolute; top: 16px; right: 16px; }
 .wall { display: flex; gap: 6px; width: min(460px, 88vw); }
 .wall > * { flex: 1 1 0; min-width: 0; animation: fall .7s cubic-bezier(.3, 1.5, .5, 1) backwards; animation-delay: calc(var(--i) * 90ms); }
