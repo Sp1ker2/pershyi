@@ -1,7 +1,8 @@
 import { ref } from 'vue'
 import { load, save } from './keep'
 
-export const loud = ref(load('sound') !== 'off')
+/** Silent until somebody asks for sounds in the menu. */
+export const loud = ref(load('sound') === 'on')
 let context: AudioContext | undefined
 
 function tone(from: number, to: number, start: number, long: number, type: OscillatorType = 'triangle', volume = 0.14) {
@@ -40,5 +41,6 @@ export function play(name: keyof typeof effects) {
 }
 export function toggle() {
   loud.value = !loud.value
-  save('sound', loud.value ? '' : 'off')
+  save('sound', loud.value ? 'on' : '')
+  if (loud.value) unlock()
 }
