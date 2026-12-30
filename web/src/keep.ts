@@ -14,3 +14,15 @@ export function save(name: string, value: string): void {
     // private mode
   }
 }
+
+/** The room this screen runs. */
+export function keep(code: string, key: string): void {
+  const old = load('last')
+  if (old && old !== code) save(`key-${old}`, '')
+  save('last', code)
+  save(`key-${code}`, key)
+}
+export function last() {
+  const code = load('last')
+  return { code, key: load(`key-${code}`) }
+}

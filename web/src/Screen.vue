@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { useAwake } from './awake'
 import Block from './Block.vue'
 import Clock from './Clock.vue'
 import Code from './Code.vue'
-import { load, save } from './keep'
+import { keep, load, save } from './keep'
 import { post, useRoom, type Person } from './link'
+import { settle, tv } from './remote'
 import { loud, play, toggle, unlock } from './sound'
+import Television from './Television.vue'
 import { flag, many, number } from './words'
 
 const props = defineProps<{ code: string; theme: string }>()
@@ -15,9 +18,23 @@ const lost = ref(!key)
 const { view, online, until, send } = useRoom(props.code, { key }, () => {
   save(`key-${props.code}`, '')
   lost.value = true
+}, (code, key) => {
+  keep(code, key)
+  location.hash = `#/screen/${code}`
 })
-const rounds = ref(2)
+useAwake()
 const menu = ref<HTMLDialogElement>()
+const opening = ref(false)
+function pult() {
+  opening.value = true
+  menu.value?.showModal()
+}
+const next = () => send('skip', 0, 0, view.value?.phase)
+const pause = () => send('pause', view.value?.paused ? 0 : 1)
+const press = () => {
+  unlock()
+  send('start')
+}
 const own = ref('')
 const loaded = ref('')
 const wrong = ref('')
@@ -27,6 +44,7 @@ const host = ref('')
 const home = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)
 /** Phones cannot open "localhost", so the code holds the address of this computer in the Wi-Fi. */
 const address = computed(() => `${location.protocol}//${home && host.value ? `${host.value}${location.port ? `:${location.port}` : ''}` : location.host}/#/${props.code}`)
+const door = computed(() => address.value.replace(/^https?:\/\/|\/#.*$/g, ''))
 onMounted(async () => {
   if (!home) return
   const here = await fetch('/api/here').then((r) => r.json(), () => ({ addresses: [] }))
@@ -52,6 +70,14 @@ watch(view, (now, was) => {
   else if (now.phase === 'end') play('end')
 })
 
+// A remote control has no pointer: after every change the main button is under it again.
+watch(() => [view.value?.phase, view.value?.players.length, lost.value], async ([phase], [was]) => {
+  await nextTick()
+  settle(phase !== was)
+})
+/** Waiting is not for a hasty OK: while people think, it stops the clock instead of skipping. */
+const seen = computed(() => ['reveal', 'votes', 'finalEnd'].includes(view.value?.phase ?? ''))
+
 async function upload(body: string | File) {
   wrong.value = loaded.value = ''
   try {
@@ -68,8 +94,8 @@ function file(e: Event) {
 }
 function keys(e: KeyboardEvent) {
   if ((e.target as HTMLElement).closest('input, textarea, button, dialog')) return
-  if (e.code === 'Space') send('pause')
-  else if (e.code === 'ArrowRight' || e.code === 'Enter') send('skip')
+  if (e.code === 'Space' || e.key === 'MediaPlayPause') pause()
+  else if (!tv.value && (e.code === 'ArrowRight' || e.code === 'Enter')) next()
   else return
   e.preventDefault()
 }
@@ -84,9 +110,9 @@ const example = '# Наша родина\nУ якому місті познай�
       <span v-if="v.phase !== 'lobby'" class="room">Кімната <b>{{ code }}</b></span>
       <span v-if="v.round && v.phase !== 'end'" class="soft">Раунд {{ v.round }} з {{ v.rounds }}</span>
       <span class="tools">
-        <button v-if="v.left >= 0" class="plain" @click="send('pause')">{{ v.paused ? 'Далі' : 'Пауза' }}</button>
-        <button v-if="v.left >= 0" class="plain" @click="send('skip')">Пропустити</button>
-        <button class="plain" @click="menu?.showModal()">Пульт</button>
+        <button v-if="v.left >= 0" class="plain" :data-first="seen ? undefined : ''" @click="pause">{{ v.paused ? 'Грати' : 'Пауза' }}</button>
+        <button v-if="v.left >= 0" class="plain" :data-first="seen ? '' : undefined" @click="next">{{ seen ? 'Далі' : 'Пропустити' }}</button>
+        <button class="plain" @click="pult">Пульт</button>
       </span>
     </header>
     <p v-if="!online" class="error" role="status">Зв’язок із сервером зник, підключаюся…</p>
@@ -103,8 +129,9 @@ const example = '# Наша родина\nУ якому місті познай�
         <h1>{{ v.players.length ? 'Хто грає' : 'Наведіть камеру телефона на код' }}</h1>
         <p class="soft">Телефон має бути в тому самому Wi-Fi, що й ноутбук. Інтернет не потрібен.</p>
         <TransitionGroup name="fall" tag="ul" class="crowd"><li v-for="p in v.players" :key="p.id"><Block :face="p.face" :mood="p.online ? 'glad' : 'away'" /><b>{{ p.name }}</b></li></TransitionGroup>
-        <fieldset><legend>Скільки раундів</legend><button v-for="n in 3" :key="n" type="button" class="plain" :class="{ on: rounds === n }" :aria-pressed="rounds === n" @click="rounds = n">{{ n }}</button><span class="soft">{{ ['до пів години', 'близько години', 'на весь вечір'][rounds - 1] }}</span></fieldset>
-        <div class="start"><button class="main" :disabled="!v.players.length" @click="unlock(), send('start', rounds)">Почати гру</button><button class="plain" @click="menu?.showModal()">Свої питання{{ v.mine ? `: ${v.mine}` : '' }}</button></div>
+        <fieldset><legend>Скільки раундів</legend><button v-for="n in 3" :key="n" type="button" class="plain" :class="{ on: v.rounds === n }" :aria-pressed="v.rounds === n" @click="send('rounds', n)">{{ n }}</button><span class="soft">{{ ['до пів години', 'близько години', 'на весь вечір'][v.rounds - 1] }}</span></fieldset>
+        <div class="start"><button class="main" data-first :disabled="!v.players.length" @click="press">Почати гру</button><button class="plain" @click="pult">Свої питання{{ v.mine ? `: ${v.mine}` : '' }}</button></div>
+        <Television v-if="!tv" :code="code" :pass="key" :host="door" />
       </div>
     </section>
 
@@ -135,7 +162,7 @@ const example = '# Наша родина\nУ якому місті познай�
           <p class="answer">{{ v.answer }}</p>
           <p v-if="v.phase === 'reveal' && v.typed && !v.good" class="big soft">{{ by(v.turn)?.name }}: «{{ v.typed }}»</p>
         </template>
-        <div v-if="v.phase === 'said'" class="start"><p class="big">{{ by(v.turn)?.name }}: це правильно?</p><button class="main" @click="send('verdict', 1)">Так</button><button class="plain" @click="send('verdict', 0)">Ні</button></div>
+        <div v-if="v.phase === 'said'" class="start"><p class="big">{{ by(v.turn)?.name }}: це правильно?</p><button class="main" data-first @click="send('verdict', 1)">Так</button><button class="plain" @click="send('verdict', 0)">Ні</button></div>
         <button v-if="v.judged && (v.phase === 'reveal' || v.phase === 'buzz')" class="plain" @click="send('overrule')">{{ v.good ? 'Не зараховувати' : `Зарахувати: ${by(v.turn)?.name ?? ''}` }}</button>
       </template>
     </section>
@@ -163,7 +190,7 @@ const example = '# Наша родина\nУ якому місті познай�
       <div class="paper" aria-hidden="true"><i v-for="n in 40" :key="n" :style="{ left: `${(n * 37) % 100}%`, animationDelay: `${(n % 10) * 0.23}s`, background: ['#ffc531', '#ff7a59', '#5ad1a4', '#6fb7ff', '#f58ad0'][n % 5] }" /></div>
       <h1>{{ sorted[0]?.name }}: перемога!</h1>
       <ol><li v-for="(p, i) in sorted" :key="p.id" :style="{ '--h': Math.max(0, 3 - i), '--i': sorted.length - i }"><Block :face="p.face" :mood="i ? 'calm' : 'glad'" /><b>{{ p.name }}</b><span class="step">{{ number(p.score) }}<small>{{ p.correct }} {{ many(p.correct, 'правильна', 'правильні', 'правильних') }}</small></span></li></ol>
-      <div class="start"><button class="main" @click="send('start', rounds)">Ще раз</button><a class="plain" href="#/">Нова кімната</a></div>
+      <div class="start"><button class="main" data-first @click="press">Ще раз</button><a class="plain" href="#/">Нова кімната</a></div>
     </section>
 
     <footer v-if="v.phase !== 'lobby' && v.phase !== 'end'" aria-label="Рахунок">
@@ -173,7 +200,7 @@ const example = '# Наша родина\nУ якому місті познай�
       </div>
     </footer>
 
-    <dialog ref="menu" aria-label="Пульт" @click.self="menu?.close()">
+    <dialog ref="menu" aria-label="Пульт" @close="opening = false, settle()" @click.self="menu?.close()">
       <div class="menu">
         <header><h2>Пульт</h2><button class="plain" @click="menu?.close()">Закрити</button></header>
         <p class="chips"><button class="plain" :aria-pressed="loud" @click="toggle()">Звуки: {{ loud ? 'так' : 'ні' }}</button><button class="plain" @click="$emit('theme')">{{ theme === 'light' ? 'Темна тема' : 'Світла тема' }}</button><button v-if="v.phase === 'board'" class="plain" @click="send('round'), menu?.close()">Закінчити раунд</button></p>
@@ -181,12 +208,13 @@ const example = '# Наша родина\nУ якому місті познай�
           <h3>Гравці</h3>
           <ul class="edit"><li v-for="p in v.players" :key="p.id"><b>{{ p.name }}</b><span>{{ number(p.score) }}</span><button class="plain" :aria-label="`${p.name}: мінус 100`" @click="send('fix', p.id, -100)">−100</button><button class="plain" :aria-label="`${p.name}: плюс 100`" @click="send('fix', p.id, 100)">+100</button><button class="plain" @click="send('kick', p.id)">Прибрати</button></li></ul>
         </template>
+        <template v-if="opening && !tv && v.phase !== 'lobby'"><h3>Телевізор</h3><Television :code="code" :pass="key" :host="door" /></template>
         <h3>Свої питання</h3>
         <p class="soft">Напишіть теми: шість питань у кожній, від легкого до важкого. Або завантажте файл: такий самий текст чи пакет SIGame (.siq).</p>
         <textarea v-model="own" class="field" rows="8" :placeholder="example" aria-label="Текст питань"></textarea>
         <p v-if="wrong" class="error" role="alert">{{ wrong }}</p><p v-if="loaded" class="good" role="status">{{ loaded }}</p>
         <p class="chips"><button class="main" :disabled="!own.trim()" @click="upload(own)">Додати</button><label class="plain">Файл<input type="file" class="hidden" accept=".txt,.siq,text/plain" @change="file" /></label></p>
-        <p class="soft">Пробіл: пауза. Стрілка праворуч: далі.</p>
+        <p v-if="!tv" class="soft">Пробіл: пауза. Стрілка праворуч: далі.</p>
       </div>
     </dialog>
   </main>
@@ -294,6 +322,41 @@ dialog::backdrop { background: rgb(10 8 30 / .7); }
 @keyframes wiggle { 25% { transform: rotate(-6deg); } 75% { transform: rotate(6deg); } }
 @keyframes fall { from { transform: translateY(-50vh) rotate(-25deg); opacity: 0; } }
 @keyframes rain { to { transform: translateY(105vh) rotate(700deg); } }
+/* A television gives a page about 960 by 540, and some of them hide the edges. */
+:root[data-tv] .screen { padding: 3vh 3.5vw; }
+@media (min-width: 821px) and (max-height: 640px) {
+  .screen { gap: 8px; }
+  .board { gap: 6px; }
+  .turn svg { width: 34px; }
+  .turn { font-size: 20px; }
+  .grid { gap: 5px; }
+  .line { gap: 5px; }
+  .line h2 { padding: 3px 10px; font-size: clamp(12px, 1.6vw, 17px); }
+  .line button { min-height: 36px; border-bottom-width: 3px; font-size: 20px; }
+  .tools .plain { padding: 7px 12px; }
+  footer { flex-wrap: nowrap; gap: 6px; }
+  footer > div { min-width: 0; max-width: 122px; gap: 6px; padding: 4px 8px 4px 5px; }
+  footer p { min-width: 0; }
+  footer svg { width: 30px; }
+  footer b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; }
+  output { font-size: 19px; }
+  .question { gap: 12px; }
+  .question h1 { font-size: 38px; }
+  .question h1.long { font-size: 27px; }
+  .theme { padding: 5px 16px; }
+  .options { gap: 8px; }
+  .options li { min-height: 56px; padding: 6px 14px; font-size: 22px; }
+  .options svg { width: 32px; }
+  .lobby { gap: 32px; }
+  .door svg { width: min(100%, 44vh); }
+  .digits { font-size: 48px; }
+  .come { gap: 10px; }
+  .come h1 { font-size: 28px; }
+  .crowd { min-height: 70px; gap: 4px 10px; }
+  .crowd li { width: 60px; font-size: 13px; line-height: 1.2; }
+  .crowd svg { width: 46px; margin: auto; }
+  .flag { font-size: 110px; }
+}
 @media (max-width: 820px) {
   .lobby { grid-template-columns: 1fr; }
   .door svg { max-width: 260px; }

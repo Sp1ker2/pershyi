@@ -9,10 +9,13 @@ export interface View {
   good: boolean; judged: boolean; options?: Option[]; most?: number; mine: number; out: boolean
 }
 
-export async function post<T>(url: string, body: BodyInit, headers: Record<string, string> = {}): Promise<T> {
+export const post = <T>(url: string, body: BodyInit, headers: Record<string, string> = {}) => ask<T>(url, { method: 'POST', body, headers })
+export const get = <T>(url: string, headers: Record<string, string>) => ask<T>(url, { headers })
+
+async function ask<T>(url: string, how: RequestInit): Promise<T> {
   let answer: Response
   try {
-    answer = await fetch(url, { method: 'POST', body, headers })
+    answer = await fetch(url, how)
   } catch {
     throw new Error('Немає зв’язку з ноутбуком. Перевірте Wi-Fi')
   }
@@ -22,7 +25,7 @@ export async function post<T>(url: string, body: BodyInit, headers: Record<strin
 }
 
 /** Keeps the connection to a room: after a lost Wi-Fi it comes back by itself. */
-export function useRoom(code: string, who: { token?: string; key?: string }, gone: () => void) {
+export function useRoom(code: string, who: { token?: string; key?: string }, gone: () => void, moved: (code: string, key: string) => void) {
   const view = shallowRef<View>()
   const online = ref(false)
   /** When the clock of the current phase runs out, by performance.now(). */
@@ -39,7 +42,8 @@ export function useRoom(code: string, who: { token?: string; key?: string }, gon
     socket.onmessage = (e) => {
       heard = online.value = true
       pause = 300
-      const next: View = JSON.parse(e.data)
+      const next: View & { move?: { code: string; key?: string } } = JSON.parse(e.data)
+      if (next.move) return moved(next.move.code, next.move.key ?? '')
       until.value = next.left < 0 ? 0 : performance.now() + next.left
       view.value = next
     }

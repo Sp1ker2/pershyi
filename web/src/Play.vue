@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
+import { useAwake } from './awake'
 import Block from './Block.vue'
 import Clock from './Clock.vue'
 import { useRoom, type View } from './link'
@@ -9,7 +10,7 @@ import { flag, many, number } from './words'
 const props = defineProps<{ code: string; token: string }>()
 const emit = defineEmits<{ gone: [own: boolean] }>()
 let own = false // the player has left, nobody else did it
-const { view, online, until, send } = useRoom(props.code, { token: props.token }, () => emit('gone', own))
+const { view, online, until, send } = useRoom(props.code, { token: props.token }, () => emit('gone', own), (code) => (location.hash = `#/${code}`))
 const me = computed(() => view.value?.players.find((p) => p.id === view.value?.me))
 const chooser = computed(() => view.value?.players.find((p) => p.id === view.value?.chooser))
 const turn = computed(() => view.value?.players.find((p) => p.id === view.value?.turn))
@@ -42,17 +43,7 @@ function answer() {
   if (typed.value.trim()) send('type', 0, 0, typed.value)
 }
 
-// The phone must not fall asleep in the middle of a question.
-let lock: WakeLockSentinel | undefined
-async function awake() {
-  if (document.visibilityState === 'visible') lock = await navigator.wakeLock?.request('screen').catch(() => undefined)
-}
-void awake()
-document.addEventListener('visibilitychange', awake)
-onBeforeUnmount(() => {
-  document.removeEventListener('visibilitychange', awake)
-  void lock?.release()
-})
+useAwake()
 function leave() {
   if (view.value?.phase !== 'lobby' && !confirm('Вийти з гри? Ваші бали зникнуть.')) return
   own = true

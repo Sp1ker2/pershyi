@@ -4,6 +4,7 @@ import Home from './Home.vue'
 import Phone from './Phone.vue'
 import Screen from './Screen.vue'
 import { load, save } from './keep'
+import Tv from './Tv.vue'
 
 const path = ref(location.hash)
 const moved = () => (path.value = location.hash)
@@ -25,5 +26,6 @@ function turn() {
 <template>
   <Screen v-if="place.code && place.screen" :key="`s${place.code}`" :code="place.code" :theme="theme" @theme="turn" />
   <Phone v-else-if="place.code" :key="place.code" :code="place.code" />
+  <Tv v-else-if="path === '#/tv'" />
   <Home v-else :theme="theme" @theme="turn" />
 </template>
