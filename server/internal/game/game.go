@@ -175,6 +175,15 @@ func (g *Game) set(phase Phase, now time.Time, long time.Duration) {
 	g.Phase, g.Until, g.Paused = phase, now.Add(long), 0
 }
 
+// Plan sets how many rounds the next game will have.
+func (g *Game) Plan(rounds int) error {
+	if g.Phase != Lobby && g.Phase != End || rounds < 1 || rounds > 3 {
+		return ErrNot
+	}
+	g.Rounds = rounds
+	return nil
+}
+
 func (g *Game) Start(now time.Time, rounds int) error {
 	if g.Phase != Lobby && g.Phase != End || len(g.Players) == 0 {
 		return ErrNot

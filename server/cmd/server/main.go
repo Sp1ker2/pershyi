@@ -52,6 +52,7 @@ func main() {
 	fmt.Println("Гра: http://localhost:" + port)
 	for _, a := range addresses() {
 		fmt.Println("Для телефонів у цьому Wi-Fi: http://" + a + ":" + port)
+		fmt.Println("Для телевізора:              http://" + a + ":" + port + "/tv")
 	}
 	if err := server.ListenAndServe(); !errors.Is(err, http.ErrServerClosed) {
 		log.Fatal(err)
@@ -102,6 +103,11 @@ func routes(rooms *room.Rooms) http.Handler {
 	mux.HandleFunc("POST /api/rooms/{code}/players", rooms.Join)
 	mux.HandleFunc("POST /api/rooms/{code}/pack", rooms.Pack)
 	mux.HandleFunc("GET /api/rooms/{code}/ws", rooms.Socket)
+	mux.HandleFunc("GET /api/rooms/{code}/screens", rooms.Waiting)
+	mux.HandleFunc("POST /api/rooms/{code}/screens", rooms.Let)
+	mux.HandleFunc("POST /api/screens", rooms.Wait)
+	mux.HandleFunc("GET /api/screens", rooms.Ask)
+	mux.Handle("GET /tv", http.RedirectHandler("/#/tv", http.StatusFound)) // short, to be typed with a remote control
 	mux.HandleFunc("GET /api/here", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("Content-Type", "application/json")
 		json.NewEncoder(w).Encode(map[string]any{"addresses": addresses()})

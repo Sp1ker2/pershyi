@@ -4,6 +4,7 @@ package room
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -44,17 +45,18 @@ type room struct {
 }
 
 type Rooms struct {
-	mu    sync.Mutex
-	list  map[string]*room
-	conns map[string]int
-	made  map[string][]time.Time
-	wrong map[string][]time.Time
-	base  *pack.Base
-	joke  game.Maker
+	mu      sync.Mutex
+	list    map[string]*room
+	conns   map[string]int
+	made    map[string][]time.Time
+	wrong   map[string][]time.Time
+	screens map[string]*screen // televisions that wait to be let in
+	base    *pack.Base
+	joke    game.Maker
 }
 
 func New(base *pack.Base, joke game.Maker) *Rooms {
-	return &Rooms{list: map[string]*room{}, conns: map[string]int{}, made: map[string][]time.Time{}, wrong: map[string][]time.Time{}, base: base, joke: joke}
+	return &Rooms{list: map[string]*room{}, conns: map[string]int{}, made: map[string][]time.Time{}, wrong: map[string][]time.Time{}, screens: map[string]*screen{}, base: base, joke: joke}
 }
 
 func secret() string {
@@ -62,6 +64,11 @@ func secret() string {
 	rand.Read(b)
 	return hex.EncodeToString(b)
 }
+
+// same compares keys so that the time of the answer tells nothing.
+func same(a, b string) bool { return subtle.ConstantTimeCompare([]byte(a), []byte(b)) == 1 }
+
+func dice(from, to int) int { return from + mathrand.IntN(to-from+1) }
 
 func ip(r *http.Request) string {
 	at := strings.LastIndex(r.RemoteAddr, ":")
@@ -132,8 +139,10 @@ func (rs *Rooms) all() []*room {
 	return out
 }
 
-// Create is POST /api/rooms.
+// Create is POST /api/rooms. With the code and the key of an old room everybody moves from there.
 func (rs *Rooms) Create(w http.ResponseWriter, r *http.Request) {
+	var old struct{ Code, Key string }
+	json.NewDecoder(http.MaxBytesReader(w, r.Body, 1<<10)).Decode(&old) // may be empty
 	rs.mu.Lock()
 	defer rs.mu.Unlock()
 	if len(rs.list) >= maxRooms || often(rs.made, ip(r), 60, true) {
@@ -142,10 +151,11 @@ func (rs *Rooms) Create(w http.ResponseWriter, r *http.Request) {
 	}
 	code := ""
 	for code == "" || rs.list[code] != nil {
-		code = fmt.Sprintf("%04d", 1000+mathrand.IntN(9000))
+		code = fmt.Sprint(dice(1000, 9999))
 	}
 	made := &room{code: code, key: secret(), clients: map[*client]bool{}, used: time.Now()}
 	made.game = game.New(rs.base, rs.joke, mathrand.New(mathrand.NewPCG(mathrand.Uint64(), mathrand.Uint64())))
+	rs.move(old.Code, old.Key, made)
 	rs.list[code] = made
 	answer(w, map[string]string{"code": code, "key": made.key})
 }
@@ -203,12 +213,8 @@ func (rs *Rooms) Join(w http.ResponseWriter, r *http.Request) {
 
 // Pack is POST /api/rooms/{code}/pack: own questions, as text or as a .siq file.
 func (rs *Rooms) Pack(w http.ResponseWriter, r *http.Request) {
-	found := rs.find(w, r)
+	found := rs.host(w, r)
 	if found == nil {
-		return
-	}
-	if r.Header.Get("X-Key") != found.key {
-		fail(w, http.StatusForbidden, "Питання завантажує лише ведучий екран")
 		return
 	}
 	file, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 100<<20))
@@ -337,7 +343,7 @@ func (c *client) write(ctx context.Context, ws *websocket.Conn) {
 func (r *room) enter(c *client, token, key string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	if key != r.key || key == "" {
+	if !same(key, r.key) {
 		for _, p := range r.game.Players {
 			if token != "" && p.Token == token {
 				c.id, p.Online = p.ID, true
@@ -415,10 +421,19 @@ func (r *room) host(o order, now time.Time) error {
 	g := r.game
 	switch o.Do {
 	case "start":
-		return g.Start(now, o.A)
+		return g.Start(now, g.Rounds)
+	case "rounds":
+		return g.Plan(o.A)
 	case "skip":
+		// Two screens run the game. If both were pressed at once, only the first one counts.
+		if o.Text != "" && o.Text != string(g.Phase) {
+			return game.ErrNot
+		}
 		return g.Skip(now)
 	case "pause":
+		if o.A == 1 == (g.Paused > 0) {
+			return game.ErrNot
+		}
 		g.Pause(now)
 	case "overrule":
 		if o.A > 0 {
