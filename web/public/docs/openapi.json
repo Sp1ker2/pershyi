@@ -1,0 +1,980 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "API «Хто перший»",
+    "version": "1.0.0",
+    "description": "Через цей API працюють і табло, і телефони. З ним можна зробити свій екран, фізичну кнопку на Arduino або бота, який грає за одного з гравців.\n\nСпочатку звичайний запит дає код кімнати й ключ ведучого або жетон гравця. Далі вся гра йде через WebSocket: ви надсилаєте команди, а сервер після кожної зміни надсилає повний стан гри.\n\nДані в JSON. Помилка має вигляд {\"error\": \"текст для людини\"}. Гра працює в домашній мережі, реєстрації немає: хто знає код кімнати, той може зайти як гравець.",
+    "license": {
+      "name": "MIT",
+      "identifier": "MIT"
+    }
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8240",
+      "description": "Проєкт, запущений у себе"
+    }
+  ],
+  "x-alive": "/api/here",
+  "tags": [
+    {
+      "name": "Кімната",
+      "description": "Створює кімнату ведучий. Її код з чотирьох цифр показують гравцям, а ключ лишають собі: він дає право керувати грою."
+    },
+    {
+      "name": "Гра",
+      "description": "Одне з’єднання для табла й телефонів."
+    },
+    {
+      "name": "Телевізор",
+      "description": "Екран без клавіатури показує число, ведучий його підтверджує."
+    }
+  ],
+  "paths": {
+    "/api/rooms": {
+      "post": {
+        "operationId": "createRoom",
+        "tags": [
+          "Кімната"
+        ],
+        "summary": "Створити кімнату",
+        "description": "Щоб почати нову гру з тими самими екранами й телефонами, надішліть код і ключ старої кімнати. Інакше тіло може бути порожнім об’єктом.",
+        "security": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [],
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "description": "Код старої кімнати",
+                    "example": "4821"
+                  },
+                  "key": {
+                    "type": "string",
+                    "description": "Її ключ",
+                    "example": "k3Jd…"
+                  }
+                }
+              },
+              "example": {}
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Кімнату створено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "code",
+                    "key"
+                  ],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "description": "Для гравців",
+                      "example": "4821"
+                    },
+                    "key": {
+                      "type": "string",
+                      "description": "Для ведучого. Не показуйте гравцям",
+                      "example": "k3Jd…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/rooms/{code}/players": {
+      "post": {
+        "operationId": "join",
+        "tags": [
+          "Кімната"
+        ],
+        "summary": "Зайти гравцем",
+        "description": "До 8 гравців. Ім’я до 14 літер, у кімнаті воно має бути одне.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Код кімнати",
+            "schema": {
+              "type": "string"
+            },
+            "example": "4821"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "name",
+                  "face"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "example": "Оля"
+                  },
+                  "face": {
+                    "type": "integer",
+                    "description": "Герой",
+                    "example": 3,
+                    "minimum": 0,
+                    "maximum": 11
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Збережіть жетон: з ним гравець повернеться після втрати зв’язку.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "token"
+                  ],
+                  "properties": {
+                    "token": {
+                      "type": "string",
+                      "example": "t7Xm…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "409": {
+            "$ref": "#/components/responses/e409"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    },
+    "/api/rooms/{code}/pack": {
+      "post": {
+        "operationId": "pack",
+        "tags": [
+          "Кімната"
+        ],
+        "summary": "Додати свої питання",
+        "description": "Тіло: файл .siq від SIGame або текст. У тексті тема починається з #, далі шість питань «питання = відповідь / інша правильна». Для фіналу після назви теми додайте «| фінал» і одне питання.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Код кімнати",
+            "schema": {
+              "type": "string"
+            },
+            "example": "4821"
+          },
+          {
+            "name": "X-Key",
+            "in": "header",
+            "required": true,
+            "description": "Ключ ведучого",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3Jd…"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Скільки тем прочитано.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "themes",
+                    "finals"
+                  ],
+                  "properties": {
+                    "themes": {
+                      "type": "integer",
+                      "example": 1
+                    },
+                    "finals": {
+                      "type": "integer",
+                      "description": "Теми для фіналу",
+                      "example": 0
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "413": {
+            "$ref": "#/components/responses/e413"
+          },
+          "422": {
+            "$ref": "#/components/responses/e422"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        },
+        "x-samples": {
+          "curl": "curl -X POST 'http://localhost:8240/api/rooms/4821/pack' \\\n  -H 'X-Key: k3Jd…' \\\n  --data-binary @питання.txt",
+          "питання.txt": "# Наша родина\nЯк звати кота? = Мурчик\nДе ми були влітку? = Карпати / у Карпатах\nЩо бабуся пече найкраще? = пиріг\nУ якому місті народився тато? = Полтава\nУлюблений колір Олі? = зелений\nСкільки років нашому дому? = 40 / сорок"
+        }
+      }
+    },
+    "/api/here": {
+      "get": {
+        "operationId": "here",
+        "tags": [
+          "Кімната"
+        ],
+        "summary": "Адреси ноутбука",
+        "description": "Щоб телефони й телевізор знали, куди заходити.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Адреси в домашній мережі.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "addresses"
+                  ],
+                  "properties": {
+                    "addresses": {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "example": "192.168.0.10"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/rooms/{code}/ws": {
+      "get": {
+        "operationId": "play",
+        "tags": [
+          "Гра"
+        ],
+        "summary": "Грати наживо",
+        "description": "Перше повідомлення, не пізніше ніж за 5 секунд: {\"token\"} гравця або {\"key\"} ведучого. Якщо їх не впізнано, з’єднання закриється з кодом 4001.\n\nПісля кожної зміни приходить повний стан, схема State. Кожен бачить лише своє: правильної відповіді в стані немає, доки її не можна показати.\n\nКоманду, яка зараз не дозволена правилами, сервер мовчки пропускає. До 12 команд за секунду, до 2 КБ кожна.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Код кімнати",
+            "schema": {
+              "type": "string"
+            },
+            "example": "4821"
+          }
+        ],
+        "responses": {
+          "101": {
+            "description": "З’єднання відкрито."
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        },
+        "x-stream": {
+          "JavaScript": "const { token } = await (await fetch('/api/rooms/4821/players', {\n  method: 'POST', body: JSON.stringify({ name: 'Оля', face: 3 }),\n})).json()\n\nconst game = new WebSocket('ws://localhost:8240/api/rooms/4821/ws')\ngame.onopen = () => game.send(JSON.stringify({ token })) // ведучий надсилає { key }\ngame.onmessage = (e) => {\n  const state = JSON.parse(e.data)\n  if (state.phase === 'buzz') game.send(JSON.stringify({ do: 'press' }))\n}",
+          "Python": "import asyncio, json\nfrom websockets.asyncio.client import connect\n\nasync def main(token):\n    async with connect('ws://localhost:8240/api/rooms/4821/ws') as game:\n        await game.send(json.dumps({'token': token}))\n        async for message in game:\n            state = json.loads(message)\n            if state['phase'] == 'buzz':\n                await game.send(json.dumps({'do': 'press'}))\n\nasyncio.run(main('t7Xm…'))",
+          "Команди гравця": "{\"do\": \"choose\", \"a\": 0, \"b\": 2}   обрати тему 0, питання 2 (коли chooser = me)\n{\"do\": \"press\"}                    я знаю!\n{\"do\": \"type\", \"text\": \"Київ\"}     відповідь літерами\n{\"do\": \"say\"}                      відповім уголос\n{\"do\": \"verdict\", \"a\": 1}          чужа відповідь уголос правильна (0: ні)\n{\"do\": \"give\", \"a\": 5}             віддати кота в мішку гравцеві 5\n{\"do\": \"pick\", \"a\": 1}             обрати варіант 1\n{\"do\": \"stake\", \"a\": 300}          ставка у фіналі\n{\"do\": \"leave\"}                    вийти з гри",
+          "Команди ведучого": "{\"do\": \"rounds\", \"a\": 2}           скільки раундів\n{\"do\": \"start\"}                    почати\n{\"do\": \"skip\", \"text\": \"reveal\"}   далі, якщо зараз ще фаза reveal\n{\"do\": \"pause\", \"a\": 1}            пауза (0: продовжити)\n{\"do\": \"overrule\"}                 зарахувати відповідь\n{\"do\": \"overrule\", \"a\": 5}         те саме для гравця 5 у фіналі\n{\"do\": \"round\"}                    закінчити раунд\n{\"do\": \"fix\", \"a\": 5, \"b\": 100}    додати гравцеві 5 сто балів\n{\"do\": \"kick\", \"a\": 5}             прибрати гравця 5\nОбирати питання, віддавати кота й судити ведучий теж може.",
+          "Стан гри": "{\n  \"phase\": \"buzz\",\n  \"left\": 18000,\n  \"paused\": false,\n  \"round\": 1,\n  \"rounds\": 2,\n  \"me\": 5,\n  \"chooser\": 5,\n  \"turn\": 0,\n  \"theme\": \"Столиці\",\n  \"value\": 300,\n  \"text\": \"Столиця України?\",\n  \"at\": [\n    0,\n    2\n  ],\n  \"board\": [\n    {\n      \"name\": \"Столиці\",\n      \"cells\": [\n        0,\n        200,\n        300,\n        400,\n        500,\n        600\n      ]\n    }\n  ],\n  \"players\": [\n    {\n      \"id\": 5,\n      \"name\": \"Оля\",\n      \"face\": 3,\n      \"score\": 400,\n      \"gain\": 0,\n      \"online\": true,\n      \"done\": false,\n      \"out\": false,\n      \"stake\": 0,\n      \"right\": false,\n      \"correct\": 2,\n      \"wrong\": 1,\n      \"fast\": 640\n    }\n  ],\n  \"good\": false,\n  \"judged\": false,\n  \"mine\": 0,\n  \"out\": false\n}"
+        }
+      }
+    },
+    "/api/screens": {
+      "post": {
+        "operationId": "wait",
+        "tags": [
+          "Телевізор"
+        ],
+        "summary": "Показати число",
+        "description": "Екран просить його впустити й показує число ведучому.",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Далі щосекунди питайте, чи впустили.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "screen",
+                    "number"
+                  ],
+                  "properties": {
+                    "screen": {
+                      "type": "string",
+                      "description": "Секрет екрана",
+                      "example": "s9Qa…"
+                    },
+                    "number": {
+                      "type": "integer",
+                      "description": "Показати на екрані",
+                      "example": 317
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      },
+      "get": {
+        "operationId": "ask",
+        "tags": [
+          "Телевізор"
+        ],
+        "summary": "Чи вже впустили?",
+        "description": "Якщо екран мовчить понад 10 секунд, його забувають.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "X-Screen",
+            "in": "header",
+            "required": true,
+            "description": "Те, що повернув запит «Показати число»",
+            "schema": {
+              "type": "string"
+            },
+            "example": "s9Qa…"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Порожній об’єкт, поки не впустили. Потім код і ключ кімнати.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [],
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "example": "4821"
+                    },
+                    "key": {
+                      "type": "string",
+                      "example": "k3Jd…"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          }
+        }
+      }
+    },
+    "/api/rooms/{code}/screens": {
+      "get": {
+        "operationId": "waiting",
+        "tags": [
+          "Телевізор"
+        ],
+        "summary": "Хто чекає",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Код кімнати",
+            "schema": {
+              "type": "string"
+            },
+            "example": "4821"
+          },
+          {
+            "name": "X-Key",
+            "in": "header",
+            "required": true,
+            "description": "Ключ ведучого",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3Jd…"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Числа на екранах, які просять їх упустити.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "numbers"
+                  ],
+                  "properties": {
+                    "numbers": {
+                      "type": "array",
+                      "items": {
+                        "type": "integer",
+                        "example": 317
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      },
+      "post": {
+        "operationId": "letIn",
+        "tags": [
+          "Телевізор"
+        ],
+        "summary": "Упустити екран",
+        "description": "Він теж стане ведучим.",
+        "security": [],
+        "parameters": [
+          {
+            "name": "code",
+            "in": "path",
+            "required": true,
+            "description": "Код кімнати",
+            "schema": {
+              "type": "string"
+            },
+            "example": "4821"
+          },
+          {
+            "name": "X-Key",
+            "in": "header",
+            "required": true,
+            "description": "Ключ ведучого",
+            "schema": {
+              "type": "string"
+            },
+            "example": "k3Jd…"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "number"
+                ],
+                "properties": {
+                  "number": {
+                    "type": "integer",
+                    "description": "Число з екрана",
+                    "example": 317
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Упущено.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": [
+                    "number"
+                  ],
+                  "properties": {
+                    "number": {
+                      "type": "integer",
+                      "example": 317
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "$ref": "#/components/responses/e400"
+          },
+          "403": {
+            "$ref": "#/components/responses/e403"
+          },
+          "404": {
+            "$ref": "#/components/responses/e404"
+          },
+          "429": {
+            "$ref": "#/components/responses/e429"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "Error": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "error"
+        ],
+        "properties": {
+          "error": {
+            "type": "string",
+            "description": "Для людини",
+            "example": "Такої кімнати немає"
+          }
+        }
+      },
+      "Player": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "name",
+          "face",
+          "score",
+          "gain",
+          "online",
+          "done",
+          "out",
+          "stake",
+          "right",
+          "correct",
+          "wrong",
+          "fast"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "example": 5
+          },
+          "name": {
+            "type": "string",
+            "example": "Оля"
+          },
+          "face": {
+            "type": "integer",
+            "description": "Герой",
+            "example": 3
+          },
+          "score": {
+            "type": "integer",
+            "example": 400
+          },
+          "gain": {
+            "type": "integer",
+            "description": "Остання зміна балів",
+            "example": 200
+          },
+          "online": {
+            "type": "boolean",
+            "example": true
+          },
+          "done": {
+            "type": "boolean",
+            "description": "Уже відповів у цій фазі",
+            "example": false
+          },
+          "out": {
+            "type": "boolean",
+            "description": "Уже помилився на цьому питанні",
+            "example": false
+          },
+          "text": {
+            "type": "string",
+            "description": "Його відповідь, коли її можна показати",
+            "example": "Київ"
+          },
+          "stake": {
+            "type": "integer",
+            "example": 0
+          },
+          "right": {
+            "type": "boolean",
+            "example": false
+          },
+          "correct": {
+            "type": "integer",
+            "description": "Правильних за гру",
+            "example": 2
+          },
+          "wrong": {
+            "type": "integer",
+            "example": 1
+          },
+          "fast": {
+            "type": "integer",
+            "description": "Найшвидше натискання, мс",
+            "example": 640
+          }
+        }
+      },
+      "State": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "phase",
+          "left",
+          "paused",
+          "round",
+          "rounds",
+          "players",
+          "me",
+          "chooser",
+          "turn",
+          "board",
+          "good",
+          "judged",
+          "mine",
+          "out"
+        ],
+        "properties": {
+          "phase": {
+            "type": "string",
+            "example": "buzz",
+            "enum": [
+              "lobby",
+              "board",
+              "buzz",
+              "answer",
+              "said",
+              "reveal",
+              "cat",
+              "choice",
+              "invent",
+              "vote",
+              "votes",
+              "stake",
+              "final",
+              "finalEnd",
+              "end"
+            ]
+          },
+          "left": {
+            "type": "integer",
+            "description": "Скільки лишилося, мс. −1, якщо часу не обмежено",
+            "example": 18000
+          },
+          "paused": {
+            "type": "boolean",
+            "example": false
+          },
+          "round": {
+            "type": "integer",
+            "example": 1
+          },
+          "rounds": {
+            "type": "integer",
+            "example": 2
+          },
+          "players": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/Player"
+            }
+          },
+          "me": {
+            "type": "integer",
+            "description": "Ваш номер. 0: ведучий екран",
+            "example": 5
+          },
+          "chooser": {
+            "type": "integer",
+            "description": "Хто обирає питання",
+            "example": 5
+          },
+          "turn": {
+            "type": "integer",
+            "description": "Хто відповідає",
+            "example": 0
+          },
+          "board": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "name",
+                "cells"
+              ],
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "description": "Тема",
+                  "example": "Столиці"
+                },
+                "cells": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer",
+                    "description": "Ціна. 0: уже зіграно",
+                    "example": 100
+                  }
+                }
+              }
+            },
+            "description": "Табло"
+          },
+          "at": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "example": 0
+            },
+            "description": "Яка тема і яке питання зараз",
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "theme": {
+            "type": "string",
+            "example": "Столиці"
+          },
+          "value": {
+            "type": "integer",
+            "example": 300
+          },
+          "text": {
+            "type": "string",
+            "description": "Питання",
+            "example": "Столиця України?"
+          },
+          "flag": {
+            "type": "string",
+            "description": "Код країни, якщо питання про прапор",
+            "example": "ua"
+          },
+          "answer": {
+            "type": "string",
+            "description": "Коли вже можна показати",
+            "example": "Київ"
+          },
+          "typed": {
+            "type": "string",
+            "example": "Київ"
+          },
+          "good": {
+            "type": "boolean",
+            "description": "Відповідь правильна",
+            "example": false
+          },
+          "judged": {
+            "type": "boolean",
+            "example": false
+          },
+          "options": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "text",
+                "own",
+                "by",
+                "right",
+                "votes"
+              ],
+              "properties": {
+                "text": {
+                  "type": "string",
+                  "example": "шлакоблокунь"
+                },
+                "own": {
+                  "type": "boolean",
+                  "description": "Ваше слово: за нього не голосують",
+                  "example": false
+                },
+                "by": {
+                  "type": "integer",
+                  "description": "Чиє слово. Відкривається після голосування",
+                  "example": 0
+                },
+                "right": {
+                  "type": "boolean",
+                  "example": false
+                },
+                "votes": {
+                  "type": [
+                    "array",
+                    "null"
+                  ],
+                  "items": {
+                    "type": "integer"
+                  },
+                  "description": "Хто голосував",
+                  "example": [
+                    5
+                  ]
+                }
+              }
+            },
+            "description": "Варіанти"
+          },
+          "most": {
+            "type": "integer",
+            "description": "Найбільша ставка",
+            "example": 800
+          },
+          "mine": {
+            "type": "integer",
+            "description": "Скільки своїх тем додано",
+            "example": 0
+          },
+          "out": {
+            "type": "boolean",
+            "description": "Ви вже не можете натиснути",
+            "example": false
+          }
+        }
+      }
+    },
+    "responses": {
+      "e400": {
+        "description": "Запит не вдалося прочитати.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e403": {
+        "description": "Ключ не від цієї кімнати.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e404": {
+        "description": "Такої кімнати або екрана немає.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e409": {
+        "description": "Ім’я порожнє чи зайняте, або вже немає місця.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e413": {
+        "description": "Файл більший за 100 МБ.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e422": {
+        "description": "У пакеті помилка: яка саме, написано в error.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      },
+      "e429": {
+        "description": "Забагато спроб, зачекайте хвилину.",
+        "content": {
+          "application/json": {
+            "schema": {
+              "$ref": "#/components/schemas/Error"
+            }
+          }
+        }
+      }
+    },
+    "securitySchemes": {}
+  }
+}
