@@ -10,7 +10,7 @@ for (const line of readFileSync('../server/internal/pack/own.txt', 'utf8').split
 export const right = (question: string) => answers.get(question.trim())
 
 /** One address may have 24 connections, so the phones leave after every test. */
-const used: BrowserContext[] = []
+export const used: BrowserContext[] = []
 test.afterEach(() => Promise.all(used.splice(0).map((c) => c.close())))
 
 export async function open(browser: Browser, screen: Page, names: string[]) {
@@ -25,7 +25,7 @@ export async function open(browser: Browser, screen: Page, names: string[]) {
     const phone = await context.newPage()
     await phone.goto(`/#/${code}`)
     await phone.getByLabel('Як вас звати?').fill(name)
-    await phone.getByRole('button', { name: `Герой ${i * 3 + 1}`, exact: true }).click()
+    await phone.getByRole('button', { name: `Герой ${((i * 3) % 12) + 1}`, exact: true }).click()
     await phone.getByRole('button', { name: 'Граю!' }).click()
     await expect(phone.getByText('Ви в грі!')).toBeVisible()
     phones.push(phone)

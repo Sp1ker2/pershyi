@@ -12,7 +12,7 @@ test('a round: press, answer, points for the right one and for the wrong one', a
   const other = chooser === phones[0] ? phones[1]! : phones[0]!
   await chooser.locator('.themes > div').nth(known[0]!).getByRole('button').first().click()
   const question = (await page.locator('.question h1').textContent())!
-  await expect(chooser.locator('.buzzer.go')).toBeVisible({ timeout: 12_000 })
+  await expect(chooser.locator('.buzzer.go')).toBeVisible({ timeout: 1000 }) // nobody waits until it has been read
 
   await other.locator('.buzzer').dispatchEvent('pointerdown')
   await other.getByLabel('Ваша відповідь').fill('щось не те')
@@ -39,9 +39,10 @@ test('a phone that was closed comes back to its place', async ({ browser, page }
   await expect(phones[0]!.getByText('Як вас звати?')).toBeHidden()
 })
 
-test('a phone that has played is known: in the next game the QR code is enough', async ({ browser, page }) => {
+test('a phone that has played is known: in another game the QR code is enough', async ({ browser, page }) => {
   const { phones } = await open(browser, page, ['Мама'])
   const phone = phones[0]!
+  await page.evaluate(() => localStorage.clear()) // as if it were another laptop
   await page.goto('/')
   await page.reload()
   await page.getByRole('button', { name: 'Нова гра на цьому екрані' }).click()
