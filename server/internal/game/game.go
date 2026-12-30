@@ -20,8 +20,7 @@ type Phase string
 const (
 	Lobby    Phase = "lobby"
 	Board    Phase = "board"    // the chooser takes a question
-	Reading  Phase = "reading"  // the question is on the screen, pressing is too early
-	Buzz     Phase = "buzz"     // who is first?
+	Buzz     Phase = "buzz"     // the question is open: who is first?
 	Answer   Phase = "answer"   // one player types
 	Said     Phase = "said"     // the answer was said aloud, the others judge it
 	Reveal   Phase = "reveal"   // the right answer
@@ -41,7 +40,6 @@ const (
 	Themes     = 6
 	NoLimit    = 24 * time.Hour
 	Neural     = "Шлакоблокунь"
-	early      = time.Second // how long a hasty player waits
 )
 
 var (
@@ -59,10 +57,9 @@ type Player struct {
 	Online bool
 	Token  string
 
-	out     bool      // has already been wrong in this question
-	wait    time.Time // pressed too early
-	text    string    // the invented word or the final answer
-	pick    int       // the chosen option, -1 while there is none
+	out     bool   // has already been wrong in this question
+	text    string // the invented word or the final answer
+	pick    int    // the chosen option, -1 while there is none
 	stake   int
 	done    bool
 	right   bool
@@ -243,21 +240,21 @@ func (g *Game) Choose(theme, row int, now time.Time) error {
 	case c.cat:
 		g.set(Cat, now, 25*time.Second)
 	default:
-		g.read(now)
+		g.ask(now)
 	}
 	return nil
 }
 
 func (g *Game) clear() {
 	for _, p := range g.Players {
-		p.out, p.wait, p.text, p.pick, p.done, p.right, p.Gain = false, time.Time{}, "", -1, false, false, 0
+		p.out, p.text, p.pick, p.done, p.right, p.Gain = false, "", -1, false, false, 0
 	}
 }
 
-// read gives time to read the question before anybody may press.
-func (g *Game) read(now time.Time) {
-	long := 1500*time.Millisecond + time.Duration(utf8.RuneCountInString(g.Cell().Text))*45*time.Millisecond
-	g.set(Reading, now, min(long, 8*time.Second))
+// ask opens the question. The button works at once; a long question only gets more time.
+func (g *Game) ask(now time.Time) {
+	g.Opened = now
+	g.set(Buzz, now, 20*time.Second+min(time.Duration(utf8.RuneCountInString(g.Cell().Text))*50*time.Millisecond, 10*time.Second))
 }
 
 // Give hands the cat in a bag over.
@@ -277,14 +274,7 @@ func (g *Game) answer(id int, now time.Time, long time.Duration) {
 // Press is the big button.
 func (g *Game) Press(id int, now time.Time) error {
 	p := g.Player(id)
-	if p == nil || p.out || g.Paused > 0 {
-		return ErrNot
-	}
-	if g.Phase == Reading {
-		p.wait = g.Until.Add(early)
-		return nil
-	}
-	if g.Phase != Buzz || now.Before(p.wait) {
+	if p == nil || p.out || g.Paused > 0 || g.Phase != Buzz {
 		return ErrNot
 	}
 	if fast := now.Sub(g.Opened); p.Fast == 0 || fast < p.Fast {
@@ -464,9 +454,6 @@ func (g *Game) Pause(now time.Time) {
 // finish ends the current phase, whether the clock ran out or everybody is ready.
 func (g *Game) finish(now time.Time) {
 	switch g.Phase {
-	case Reading:
-		g.Opened = now
-		g.set(Buzz, now, 15*time.Second)
 	case Buzz:
 		g.reveal(now)
 	case Answer, Said:
@@ -478,7 +465,7 @@ func (g *Game) finish(now time.Time) {
 	case Cat:
 		others := slices.DeleteFunc(slices.Clone(g.Players), func(p *Player) bool { return p.ID == g.Chooser })
 		if len(others) == 0 {
-			g.read(now)
+			g.ask(now)
 			return
 		}
 		g.answer(others[g.random.IntN(len(others))].ID, now, 45*time.Second)

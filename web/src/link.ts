@@ -2,11 +2,11 @@ import { onBeforeUnmount, ref, shallowRef } from 'vue'
 
 export interface Person { id: number; name: string; face: number; score: number; gain: number; online: boolean; done: boolean; out: boolean; text?: string; stake: number; right: boolean; correct: number; wrong: number; fast: number }
 export interface Option { text: string; own: boolean; by: number; right: boolean; votes: number[] }
-export type Phase = 'lobby' | 'board' | 'reading' | 'buzz' | 'answer' | 'said' | 'reveal' | 'cat' | 'choice' | 'invent' | 'vote' | 'votes' | 'stake' | 'final' | 'finalEnd' | 'end'
+export type Phase = 'lobby' | 'board' | 'buzz' | 'answer' | 'said' | 'reveal' | 'cat' | 'choice' | 'invent' | 'vote' | 'votes' | 'stake' | 'final' | 'finalEnd' | 'end'
 export interface View {
   phase: Phase; left: number; paused: boolean; round: number; rounds: number; players: Person[]; me: number; chooser: number; turn: number
   board: { name: string; cells: number[] }[]; at?: [number, number]; theme?: string; value?: number; text?: string; flag?: string; answer?: string; typed?: string
-  good: boolean; judged: boolean; options?: Option[]; most?: number; mine: number; out: boolean; wait: number
+  good: boolean; judged: boolean; options?: Option[]; most?: number; mine: number; out: boolean
 }
 
 export async function post<T>(url: string, body: BodyInit, headers: Record<string, string> = {}): Promise<T> {

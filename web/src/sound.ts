@@ -22,7 +22,6 @@ function tone(from: number, to: number, start: number, long: number, type: Oscil
 
 const effects = {
   open: () => [0, 0.07, 0.14].forEach((t, i) => tone(330 * 1.25 ** i, 330 * 1.25 ** i, t, 0.18)),
-  go: () => tone(880, 880, 0, 0.16, 'square', 0.05),
   press: () => (tone(180, 520, 0, 0.16, 'sawtooth', 0.1), tone(520, 520, 0.12, 0.25, 'square', 0.06)),
   good: () => [523, 659, 784, 1047].forEach((f, i) => tone(f, f, i * 0.08, 0.3)),
   bad: () => (tone(220, 140, 0, 0.35, 'sawtooth', 0.09), tone(160, 90, 0.18, 0.45, 'sawtooth', 0.09)),

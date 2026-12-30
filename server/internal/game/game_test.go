@@ -34,7 +34,7 @@ func table(t *testing.T, names ...string) *Game {
 	return g
 }
 
-// ask opens an ordinary question, worth 100, and waits until it may be answered.
+// ask opens an ordinary question, worth 100.
 func ask(t *testing.T, g *Game) time.Time {
 	t.Helper()
 	for i, row := range g.Cells {
@@ -42,12 +42,7 @@ func ask(t *testing.T, g *Game) time.Time {
 			if err := g.Choose(i, 0, start); err != nil {
 				t.Fatal(err)
 			}
-			now := g.Until
-			g.Tick(now)
-			if g.Phase != Buzz {
-				t.Fatal(g.Phase)
-			}
-			return now
+			return start
 		}
 	}
 	t.Fatal("no question")
@@ -89,21 +84,16 @@ func TestAMistakeLetsTheOthersIn(t *testing.T) {
 	}
 }
 
-func TestPressingTooEarlyCostsASecond(t *testing.T) {
+func TestTheButtonWorksAtOnce(t *testing.T) {
 	g := table(t, "Мама", "Тато")
-	for i, row := range g.Cells {
-		if row[0].words == nil {
-			must(t, g.Choose(i, 0, start))
-			break
-		}
+	now := ask(t, g)
+	if g.Phase != Buzz {
+		t.Fatal("nobody waits until the question has been read", g.Phase)
 	}
-	must(t, g.Press(1, start))
-	now := g.Until
-	g.Tick(now)
-	if g.Press(1, now.Add(500*time.Millisecond)) == nil {
-		t.Fatal("a hasty player was let in")
+	must(t, g.Press(1, now))
+	if g.Phase != Answer || g.Turn != 1 {
+		t.Fatal(g.Phase, g.Turn)
 	}
-	must(t, g.Press(1, now.Add(1100*time.Millisecond)))
 }
 
 func TestOverruleGivesThePointsBack(t *testing.T) {
@@ -202,7 +192,7 @@ func TestTheWholeGame(t *testing.T) {
 			g.Tick(g.Until)
 		}
 	}
-	for _, phase := range []Phase{Board, Reading, Buzz, Answer, Reveal, Cat, Choice, Invent, Vote, Votes, Stake, Final, FinalEnd} {
+	for _, phase := range []Phase{Board, Buzz, Answer, Reveal, Cat, Choice, Invent, Vote, Votes, Stake, Final, FinalEnd} {
 		if met[phase] == 0 {
 			t.Errorf("the phase %s never came", phase)
 		}
@@ -237,12 +227,13 @@ func own(g *Game) int {
 func TestPauseStopsTheClock(t *testing.T) {
 	g := table(t, "Мама", "Тато")
 	now := ask(t, g)
+	left := g.Until.Sub(now)
 	g.Pause(now)
 	if g.Tick(now.Add(time.Hour)) || g.Press(1, now) == nil {
 		t.Fatal("the game went on")
 	}
 	g.Pause(now.Add(time.Hour))
-	if g.Until.Sub(now.Add(time.Hour)) != 15*time.Second {
+	if g.Until.Sub(now.Add(time.Hour)) != left {
 		t.Fatal(g.Until.Sub(now))
 	}
 }

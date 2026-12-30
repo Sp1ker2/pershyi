@@ -27,7 +27,6 @@ type View struct {
 	Most    int        `json:"most,omitempty"`
 	Mine    int        `json:"mine"` // own themes that were loaded
 	Out     bool       `json:"out"`  // this player cannot press any more
-	Wait    int        `json:"wait"` // this player pressed too early
 }
 
 type Person struct {
@@ -74,7 +73,6 @@ func (g *Game) View(me int, now time.Time) View {
 		}
 		if p.ID == me {
 			v.Out = p.out
-			v.Wait = max(0, int(p.wait.Sub(now).Milliseconds()))
 			v.Most = Most(p)
 			one.Text, one.Stake = p.text, p.stake
 		}
@@ -92,7 +90,7 @@ func (g *Game) View(me int, now time.Time) View {
 		v.Board = append(v.Board, r)
 	}
 	switch g.Phase {
-	case Cat, Reading, Buzz, Answer, Said, Reveal, Choice:
+	case Cat, Buzz, Answer, Said, Reveal, Choice:
 		c, at := g.Cell(), g.At
 		v.At, v.Theme, v.Value, v.Turn = &at, g.Names[at[0]], c.Value, g.Turn
 		v.Typed, v.Good, v.Judged = g.Typed, g.Good, g.Judged

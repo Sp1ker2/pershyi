@@ -37,16 +37,14 @@ onMounted(async () => {
 const v = computed(() => view.value)
 const by = (id?: number) => v.value?.players.find((p) => p.id === id)
 const sorted = computed(() => [...(v.value?.players ?? [])].sort((a, b) => b.score - a.score))
-const opened = computed(() => v.value && ['reading', 'buzz', 'answer', 'said', 'reveal', 'choice', 'cat'].includes(v.value.phase))
+const opened = computed(() => v.value && ['buzz', 'answer', 'said', 'reveal', 'choice', 'cat'].includes(v.value.phase))
 const mood = (p: Person) => (!p.online ? 'away' : ['reveal', 'votes', 'finalEnd', 'buzz'].includes(v.value!.phase) && p.gain ? (p.gain > 0 ? 'glad' : 'sad') : v.value!.phase === 'end' && p === sorted.value[0] ? 'glad' : 'calm')
 
 watch(view, (now, was) => {
   if (!now || !was) return
   if (now.phase === 'buzz' && was.phase === 'answer') play('bad')
   if (now.phase === was.phase) return
-  if (now.phase === 'reading' || now.phase === 'choice' || now.phase === 'invent') {
-    play('open')
-  } else if (now.phase === 'buzz' && was.phase === 'reading') play('go')
+  if ((now.phase === 'buzz' && was.phase !== 'answer') || now.phase === 'choice' || now.phase === 'invent') play('open')
   else if (now.phase === 'answer') play('press')
   else if (now.phase === 'cat') play('cat')
   else if (now.phase === 'reveal') play(now.players.some((p) => p.gain > 0) ? 'good' : 'bad')
@@ -131,7 +129,7 @@ const example = '# Наша родина\nУ якому місті познай�
         <h1 :class="{ long: (v.text?.length ?? 0) > 90 }">{{ v.text }}</h1>
         <p v-if="v.phase === 'choice'" class="big soft">Яке слово мала на увазі нейромережа?</p>
         <ul v-if="v.options" class="options"><li v-for="(o, i) in v.options" :key="i" :class="{ yes: o.right, no: v.phase === 'reveal' && !o.right }">{{ o.text }}<span><Block v-for="id in o.votes" :key="id" :face="by(id)?.face ?? 0" /></span></li></ul>
-        <p v-if="v.phase === 'buzz'" class="big call">{{ v.judged ? `${v.typed ? `«${v.typed}» — ні.` : 'Час вийшов.'} Хто ще знає?` : 'Тисніть!' }}</p>
+        <p v-if="v.phase === 'buzz'" class="big call">{{ v.judged ? `${v.typed ? `«${v.typed}» — ні.` : 'Час вийшов.'} Хто ще знає?` : 'Хто перший?' }}</p>
         <div v-if="v.phase === 'answer'" class="speaks"><Block :face="by(v.turn)?.face ?? 0" /><p class="big">Відповідає {{ by(v.turn)?.name }}</p></div>
         <template v-if="(v.phase === 'reveal' && !v.options) || v.phase === 'said'">
           <p class="answer">{{ v.answer }}</p>

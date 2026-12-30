@@ -18,8 +18,6 @@ const mine = computed(() => view.value?.chooser === view.value?.me)
 const typed = ref('')
 const stake = ref(0)
 const field = ref<HTMLInputElement>()
-const early = ref(false)
-let calm = 0
 
 const typing = (v?: View) => Boolean(v) && ((v!.phase === 'answer' && v!.turn === v!.me) || ((v!.phase === 'invent' || v!.phase === 'final') && !v!.players.find((p) => p.id === v!.me)?.done))
 watch(view, async (now, was) => {
@@ -33,14 +31,11 @@ watch(view, async (now, was) => {
   if (now.phase === 'buzz' && was?.phase !== 'buzz') navigator.vibrate?.(40)
   if (now.phase === 'reveal' && was?.phase !== 'reveal' && me.value?.gain) play(me.value.gain > 0 ? 'good' : 'bad')
   if (now.phase === 'answer' && now.turn === now.me && was?.phase === 'buzz') navigator.vibrate?.([60, 40, 60])
-  early.value = now.phase === 'reading' && now.wait > 0 || now.phase === 'buzz' && now.wait > 0
-  clearTimeout(calm)
-  if (now.phase === 'buzz' && early.value) calm = window.setTimeout(() => (early.value = false), now.wait)
 })
 
 function press() {
   unlock()
-  if (view.value?.phase === 'buzz' && !early.value) play('press')
+  play('press')
   send('press')
 }
 function answer() {
@@ -55,7 +50,6 @@ async function awake() {
 void awake()
 document.addEventListener('visibilitychange', awake)
 onBeforeUnmount(() => {
-  clearTimeout(calm)
   document.removeEventListener('visibilitychange', awake)
   void lock?.release()
 })
@@ -77,7 +71,7 @@ function leave() {
     <p v-if="!online" class="error" role="status">Зв’язок зник, підключаюся…</p>
     <p v-if="view.paused" class="note" role="status">Пауза</p>
 
-    <section class="body" :key="view.phase === 'reading' ? 'buzz' : view.phase">
+    <section class="body" :key="view.phase">
       <template v-if="view.phase === 'lobby'">
         <Block class="hero" :face="me.face" mood="glad" />
         <h1>Ви в грі!</h1>
@@ -99,10 +93,10 @@ function leave() {
         <template v-else><Block class="hero" :face="chooser?.face ?? 0" /><h1>Обирає {{ chooser?.name }}</h1></template>
       </template>
 
-      <template v-else-if="view.phase === 'reading' || view.phase === 'buzz'">
+      <template v-else-if="view.phase === 'buzz'">
         <p class="ask"><span v-if="view.flag" class="flag">{{ flag(view.flag) }}</span>{{ view.text }}</p>
-        <button class="buzzer" :class="{ go: view.phase === 'buzz' && !early && !view.out }" :disabled="view.out" @pointerdown.prevent="press" @keydown.enter.prevent="press" @keydown.space.prevent="press">
-          {{ view.out ? 'Ви вже відповідали' : early ? 'Зарано!' : view.phase === 'buzz' ? 'Я знаю!' : 'Читайте…' }}
+        <button class="buzzer" :class="{ go: !view.out }" :disabled="view.out" @pointerdown.prevent="press" @keydown.enter.prevent="press" @keydown.space.prevent="press">
+          {{ view.out ? 'Ви вже відповідали' : 'Я знаю!' }}
         </button>
       </template>
 
